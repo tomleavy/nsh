@@ -18,6 +18,7 @@ use ratatui_core::{buffer::Buffer, layout::Rect, terminal::Frame, widgets::Widge
 
 use crate::{
     Appearance, CellSize, CellTextEngine, ComponentFactory, Handled, Input,
+    image::{AssetBase, AssetReader},
     input::Pointer,
     key_event::{self, Phase},
     mount::Mounter,
@@ -169,6 +170,9 @@ pub struct AppOptions {
     pub storage: Option<Arc<dyn nsh_core::storage::StorageBackend>>,
     /// Optional asset reader supplied by the embedding app.
     pub assets: Option<Arc<dyn nsh_engine::Assets>>,
+    /// Where `asset:/…` files are served (HTTP base URL or local directory),
+    /// used when [`Self::assets`] is `None`.
+    pub asset_base: Option<AssetBase>,
     /// Clipboard implementation supplied by the host.
     pub clipboard: Option<Arc<dyn nsh_core::clipboard::ClipboardBackend>>,
     /// Log engine timings through `nsh::perf`.
@@ -194,6 +198,7 @@ impl Default for AppOptions {
             data_dir: None,
             storage: None,
             assets: None,
+            asset_base: None,
             clipboard: None,
             trace: false,
             fps: false,
@@ -382,7 +387,12 @@ impl AppView {
         config.cache = self.options.cache.clone();
         config.support_dir = nsh_engine::support_dir();
         config.data_dir = self.options.data_dir.clone();
-        config.assets = self.options.assets.clone();
+        config.assets = self.options.assets.clone().or_else(|| {
+            self.options
+                .asset_base
+                .clone()
+                .map(|base| Arc::new(AssetReader(Some(base))) as Arc<dyn nsh_engine::Assets>)
+        });
         #[cfg(feature = "dev")]
         if config.assets.is_none() {
             config.assets = self.dev_assets.clone();

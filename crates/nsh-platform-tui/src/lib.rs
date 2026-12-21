@@ -46,6 +46,7 @@ pub use crate::{
         set_components,
     },
     geometry::CellSize,
+    image::AssetBase,
     input::{CursorStyle, Handled, Input, Modifiers, MouseButton, MouseInput, MouseKind},
     native::{ComponentFactory, Components, NativeComponent},
     text::{CellTextEngine, PreparedText},

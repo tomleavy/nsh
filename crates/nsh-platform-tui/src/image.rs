@@ -32,6 +32,7 @@ use std::{
 
 use base64::Engine as _;
 use crossbeam_channel::Sender;
+pub use nsh_core::image::AssetBase;
 use nsh_core::{
     EventKind, EventPayload, ImageData, ImageSource, NodeId, ObjectPosition, PayloadValue, ROOT_ID,
     ResizeMode,
@@ -49,6 +50,31 @@ use crate::{
     palette::{self, Ground, Rgb},
     surface::{Message, Wake},
 };
+
+/// Reads `asset:/…` files from an [`AssetBase`] for the engine and image loader.
+pub(crate) struct AssetReader(pub(crate) Option<AssetBase>);
+
+impl nsh_engine::Assets for AssetReader {
+    fn read(&self, uri: &str) -> Result<Vec<u8>, String> {
+        if !uri.starts_with("asset:/") {
+            return Err(format!("not an asset URI: {uri}"));
+        }
+        let context = Context {
+            asset_base: self.0.clone(),
+            ..Context::default()
+        };
+        match context.resolve(uri) {
+            Some(location) => {
+                nsh_core::image::loader::read_now(&location, &context).map(|b| b.to_vec())
+            }
+            None => Err(format!("{uri}: no asset location configured")),
+        }
+    }
+
+    fn base(&self) -> Option<AssetBase> {
+        self.0.clone()
+    }
+}
 
 /// A decoded picture: straight (not premultiplied) RGBA pixels.
 pub(crate) struct Pixels {
@@ -1139,5 +1165,27 @@ mod tests {
     fn a_large_box_is_sent_smaller_in_proportion() {
         assert_eq!(capped(400, 300), (400, 300));
         assert_eq!(capped(4096, 1024), (2048, 512));
+    }
+
+    #[test]
+    fn asset_reader_reads_from_directory_and_exposes_base() {
+        use nsh_engine::Assets as _;
+
+        let dir = std::env::temp_dir().join(format!(
+            "nsh-tui-asset-reader-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("img")).unwrap();
+        std::fs::write(dir.join("img/logo.txt"), b"hello").unwrap();
+
+        let base = AssetBase::Directory(dir.clone());
+        let reader = AssetReader(Some(base.clone()));
+
+        assert_eq!(reader.base(), Some(base));
+        assert_eq!(reader.read("asset:/img/logo.txt").unwrap(), b"hello");
+        assert!(reader.read("https://example.com/logo.txt").is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
