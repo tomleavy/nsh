@@ -1,13 +1,13 @@
 [package]
-name = "nsh-platform-web"
-description = "WebAssembly backend: runs NSH apps in a browser page, rendering to the DOM, and publishes them as static sites."
+name = "nsh-platform-web-canopy"
+description = "Canopy fork of nsh-platform-web: WebAssembly backend for NSH with embedder start_app, runRust({ start, params }), and wasmImports hooks."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 homepage.workspace = true
 readme.workspace = true
-repository.workspace = true
+repository = "https://github.com/canopy-oss/nsh"
 
 [lints]
 workspace = true
