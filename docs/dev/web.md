@@ -32,7 +32,7 @@ The stock `published-page` runtime lays out its surface in CSS pixels. Its main 
 
 Web runtimes also enable `webview-no-downloads` on `nsh-core`, leaving out the native web view download coordinator and staging file layer because browser `<iframe>` web views never report or stage native downloads.
 
-Without `browser-core` the module runs a Rust app only (`nsh_start_rust`, `rust_app!`).
+Without `browser-core` the module runs a Rust app only (`nsh_start_rust`, `rust_app!`), or an embedding crate's custom `App` via `nsh_platform_web::start_app`.
 
 Browser bindings live in `src/browser/` and `web/browser/`. Rust registry descriptions generate component,
 class and module faces; the same core reactive graph and virtualized list machinery drive both hosts.
@@ -495,7 +495,7 @@ The TSX runtime exports the same per-family `nsh_part_<control>` gates (`base_co
 `nsh_part_core` for `core_base` (the `Scrollbar` and `AlertDialog` modules and the source for JSON
 scroll bar themes), linking only the families and infrastructure each chunk imports.
 
-The page calls `player.runRust()` (`nsh_start_rust`) instead of `runModule`:
+The page calls `player.runRust()` (`nsh_start_rust`) instead of `runModule` (or `player.runRust({ start, params })` when an embedding crate exports its own `start_app` entry point; `createPlayer` also accepts a pre-compiled `WebAssembly.Module` in `wasm` and extra host import namespaces in `wasmImports`):
 the packaged page when `app.rust` is set (no `app.js`), the dev page (`{{rust}}`) once the dev server greets it; the
 dev session publishes no bundles (`DevSession::rust_root`). The browser host's exports (`nsh_browser_*`) are
 `cfg(feature = "browser-core")`. The runtime builds to

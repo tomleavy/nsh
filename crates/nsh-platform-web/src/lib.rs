@@ -1252,6 +1252,27 @@ pub unsafe extern "C" fn nsh_environment(ptr: *const u8, len: usize) -> f64 {
     })
 }
 
+/// Starts an [`App`] constructed by an embedding crate in a `width` × `height`
+/// surface with default sandbox limits. Returns the delay (ms) until
+/// [`nsh_pump`] is due, or `-1.0` on error.
+pub fn start_app(app: App, width: f32, height: f32, dark: bool, pixel_ratio: f32) -> f64 {
+    start_app_with_limits(app, width, height, dark, pixel_ratio, Limits::default())
+}
+
+fn start_app_with_limits(
+    app: App,
+    width: f32,
+    height: f32,
+    dark: bool,
+    pixel_ratio: f32,
+    limits: Limits,
+) -> f64 {
+    init();
+    APP.with(|a| a.borrow_mut().take());
+    let environment = environment(width, height, dark, pixel_ratio);
+    run(app, width, height, environment, limits)
+}
+
 /// Starts the Rust app this module was built for ([`rust_app!`]) in a
 /// `width` × `height` surface: its root component, with no bundle. Returns
 /// the delay (ms) until [`nsh_pump`] is due, or -1 (no app is registered).
@@ -1262,13 +1283,12 @@ pub extern "C" fn nsh_start_rust(width: f32, height: f32, dark: u32, pixel_ratio
         ffi::report_error("this runtime has no Rust app (`rust_app!`)");
         return -1.0;
     };
-    APP.with(|a| a.borrow_mut().take());
-    let environment = environment(width, height, dark != 0, pixel_ratio);
-    run(
+    start_app_with_limits(
         App::Rust(root),
         width,
         height,
-        environment,
+        dark != 0,
+        pixel_ratio,
         Limits::standalone(),
     )
 }

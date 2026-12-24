@@ -2096,12 +2096,18 @@ class Player {
     // One request either way: a host that does not serve exactly
     // `application/wasm` (streaming compilation rejects any other type,
     // parameters such as `; charset=utf-8` included) gets the body compiled
-    // whole instead of streamed.
-    const response = await (typeof url === "string" || url instanceof URL ? fetch(url) : url);
-    const type = response.headers.get("Content-Type")?.trim().toLowerCase();
-    const module = type === "application/wasm" && WebAssembly.compileStreaming
-      ? await WebAssembly.compileStreaming(response)
-      : await WebAssembly.compile(await response.arrayBuffer());
+    // whole instead of streamed. A pre-compiled `WebAssembly.Module` skips
+    // fetching and compilation altogether.
+    let module;
+    if (url instanceof WebAssembly.Module) {
+      module = url;
+    } else {
+      const response = await (typeof url === "string" || url instanceof URL ? fetch(url) : url);
+      const type = response.headers.get("Content-Type")?.trim().toLowerCase();
+      module = type === "application/wasm" && WebAssembly.compileStreaming
+        ? await WebAssembly.compileStreaming(response)
+        : await WebAssembly.compile(await response.arrayBuffer());
+    }
     const glue = glueLoad && (await glueLoad);
     if (glue) {
       if (typeof glue.__nsh_imports !== "function" || typeof glue.__nsh_finalize !== "function") {
@@ -2110,6 +2116,23 @@ class Player {
       // NSH's own imports (`nsh`, `env`) stay these.
       for (const [name, fields] of Object.entries(glue.__nsh_imports())) {
         imports[name] = name in imports ? { ...fields, ...imports[name] } : fields;
+      }
+    }
+    if (this.options.wasmImports) {
+      // Extra imports supplied by an embedding crate's host page; fail loudly on
+      // collision with NSH's own imports rather than silently shadowing.
+      for (const [name, fields] of Object.entries(this.options.wasmImports)) {
+        const existing = imports[name];
+        if (existing) {
+          for (const key of Object.keys(fields)) {
+            if (key in existing) {
+              throw new Error(`wasmImports.${name}.${key} conflicts with an NSH import`);
+            }
+          }
+          imports[name] = { ...existing, ...fields };
+        } else {
+          imports[name] = { ...fields };
+        }
       }
     }
     // A module that links wasm-bindgen without calling JS through it (the
@@ -2873,16 +2896,26 @@ class Player {
   }
 
   /**
-   * Runs the Rust app the module was built for (an app's runtime with
-   * `nsh.json` `"root"`): its root component, with no bundle and no JS of
-   * the app's, replacing what ran.
+   * Runs the Rust app the module was built for (`nsh_start_rust`), or invokes a
+   * custom `start` callback for an embedding crate's entry point (`start_app`),
+   * applying optional host `params` and the current environment first.
    */
-  runRust() {
-    if (!this.wasm.nsh_start_rust) throw new Error("this runtime has no Rust app");
+  runRust({ start, params } = {}) {
+    if (!start && !this.wasm.nsh_start_rust) throw new Error("this runtime has no Rust app");
+    if (params !== undefined && !this.wasm.nsh_set_host_params) {
+      throw new Error("this runtime does not support host params");
+    }
     const [width, height] = this.reset();
+    if (params !== undefined) {
+      this.withStrings([JSON.stringify(params)], (p, l) => this.wasm.nsh_set_host_params(p, l));
+    }
     this.begin(width, (environment) => {
       this.withStrings([environment], (p, l) => this.wasm.nsh_environment(p, l));
-      return this.wasm.nsh_start_rust(width, height, this.dark ? 1 : 0, devicePixelRatio || 1);
+      const dark = this.dark ? 1 : 0;
+      const pixelRatio = devicePixelRatio || 1;
+      return start
+        ? start({ wasm: this.wasm, width, height, dark, pixelRatio })
+        : this.wasm.nsh_start_rust(width, height, dark, pixelRatio);
     });
   }
 
